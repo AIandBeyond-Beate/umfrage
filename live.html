@@ -41,6 +41,20 @@
   #zaehlerklein { display: none; right: 110px; top: 990px; gap: 10px; align-items: baseline; font-size: 20px; color: var(--lav-300); letter-spacing: .12em; text-transform: uppercase; }
   #zaehlerklein b { font-size: 34px; color: var(--lav-50); letter-spacing: 0; }
 
+  /* Eingebettet in Folien: Schutzzonen für den Folienmaster freihalten
+     (oben: Kapitel-Label und Logo, unten: Slogan und Navigationspunkte). Abschalten mit &rand=frei */
+  .sicher #frage { top: 195px; }
+  .sicher #seite { top: 200px; height: 740px; padding: 26px 30px; }
+  .sicher #qr { width: 270px; height: 270px; }
+  .sicher .scan { margin-top: 18px; font-size: 20px; }
+  .sicher .oder { margin-top: 12px; font-size: 15px; }
+  .sicher .adresse { font-size: 19px; }
+  .sicher .codegross { margin-top: 6px; font-size: 44px; }
+  .sicher #zirkel { width: 130px; height: 130px; }
+  .sicher #zirkel b { font-size: 48px; }
+  .sicher #zirkel i { font-size: 13px; }
+  .sicher #status, .sicher #zaehlerklein { top: 950px; }
+
   /* Kacheln */
   .kachel { position: absolute; background: var(--glass); border: 1.5px solid var(--glass-border); border-radius: 10px; padding: 22px 26px; overflow: hidden;
     transition: opacity .6s ease, transform .6s ease, background .6s, border-color .6s, box-shadow .6s; }
@@ -150,6 +164,11 @@
   let daten = null, letzteSig = '', letzteAnzahl = -1, fehlerZaehler = 0;
 
   if (einbetten) { document.documentElement.classList.add('einbetten'); document.body.classList.add('einbetten'); $('logo').classList.add('versteckt'); }
+  const sicher = einbetten && U.param('rand') !== 'frei';
+  if (sicher) document.body.classList.add('sicher');
+  // Maße der Bühne (1920x1080): eingebettet mit Schutzzonen oben und unten
+  const MASS = sicher ? { frageTop: 195, frageMax: 58, frageH: 170, minTop: 340, maxTop: 420, unten: 930 }
+                      : { frageTop: 150, frageMax: 64, frageH: 230, minTop: 320, maxTop: 420, unten: 960 };
   if (ohneQr) document.body.classList.add('ohneqr');
 
   /* Bühne skalieren (1920x1080 auf jede Fenstergröße) */
@@ -176,10 +195,10 @@
   function kopf(d) {
     $('frage').textContent = d.frage; $('frage2').textContent = d.frage;
     // Frage verkleinern, wenn sie zu lang ist
-    let fs = 64; $('frage').style.fontSize = fs + 'px';
-    while ($('frage').scrollHeight > 230 && fs > 34) { fs -= 4; $('frage').style.fontSize = fs + 'px'; }
-    const top = Math.min(420, Math.max(320, 150 + $('frage').scrollHeight + 70));
-    bereich.style.top = top + 'px'; bereich.style.height = (960 - top) + 'px'; bereich.textContent = '';
+    let fs = MASS.frageMax; $('frage').style.fontSize = fs + 'px';
+    while ($('frage').scrollHeight > MASS.frageH && fs > 34) { fs -= 4; $('frage').style.fontSize = fs + 'px'; }
+    const top = Math.min(MASS.maxTop, Math.max(MASS.minTop, MASS.frageTop + $('frage').scrollHeight + 60));
+    bereich.style.top = top + 'px'; bereich.style.height = (MASS.unten - top) + 'px'; bereich.textContent = '';
     const url = U.abstimmUrl(code), svg = U.qrSvg(url);
     $('qr').innerHTML = svg; $('qr2').innerHTML = svg;
     $('adresse').textContent = U.kurzAdresse(); $('adresse2').textContent = U.kurzAdresse();
