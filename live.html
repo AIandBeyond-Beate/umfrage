@@ -53,7 +53,11 @@
   .sicher #zirkel { width: 130px; height: 130px; }
   .sicher #zirkel b { font-size: 48px; }
   .sicher #zirkel i { font-size: 13px; }
-  .sicher #status, .sicher #zaehlerklein { top: 950px; }
+  /* Status-Badges unter den QR-Kasten, weg von der Slogan-Ecke unten links */
+  .sicher #status { left: 1380px; top: 956px; width: 430px; justify-content: center; flex-wrap: wrap; gap: 10px; }
+  .sicher.ohneqr #status { left: auto; right: 110px; width: auto; justify-content: flex-end; }
+  .sicher #zaehlerklein { top: 956px; }
+  .sicher.ohneqr #zaehlerklein { top: 896px; }
 
   /* Kacheln */
   .kachel { position: absolute; background: var(--glass); border: 1.5px solid var(--glass-border); border-radius: 10px; padding: 22px 26px; overflow: hidden;
