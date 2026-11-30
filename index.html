@@ -67,7 +67,8 @@
   let umfrage = null, wartenTimer = null;
   const HAKEN = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
-  const abgestimmt = () => U.speicher.lesen('umfrage_stimme_' + code, null);
+  const abgestimmt = () => umfrage && U.speicher.lesen('umfrage_stimme_' + umfrage.code, null);
+  const sig = (u) => !u ? 'weg' : u.leer ? 'leer' : u.code + '|' + u.offen + '|' + u.runde;
   function leeren(mitte) { clearTimeout(wartenTimer); inhalt.textContent = ''; inhalt.className = mitte ? 'mitte' : ''; inhalt.style.display = mitte ? '' : 'flex'; inhalt.style.flexDirection = 'column'; inhalt.style.gap = '22px'; inhalt.style.flex = '1'; }
   function meldung(text, art) { const m = el('div', 'meldung ' + (art || 'fehler'), text); m.setAttribute('role', 'alert'); return m; }
 
@@ -89,7 +90,9 @@
     try {
       umfrage = await U.api.laden(code);
       if (!umfrage) return zeigeCodeEingabe('Zu diesem Code gibt es keine Umfrage. Bitte prüfe die Schreibweise.');
-      chip.textContent = 'Code ' + umfrage.code; chip.classList.remove('versteckt');
+      const r = umfrage.reihe;
+      chip.textContent = r ? (r.gesamt ? 'Frage ' + r.nr + ' von ' + r.gesamt : r.titel) : 'Code ' + umfrage.code; chip.classList.remove('versteckt');
+      if (umfrage.leer) return zeigeLeer();
       const st = abgestimmt();
       if (!umfrage.offen) return zeigeGeschlossen();
       if (st && st.runde === umfrage.runde) return zeigeDanke();
@@ -145,13 +148,14 @@
     }
     inhalt.append(fehlerBox);
     const a = el('div', 'aktion'); a.append(senden); inhalt.append(a); pruefe();
+    warteAufAenderung();
 
     senden.onclick = async () => {
       fehlerBox.textContent = ''; senden.disabled = true; senden.textContent = 'Wird gesendet …';
       const antwort = typ === 'wolke' ? felder.map((f) => f.value.trim()).filter(Boolean) : [...wahl];
       try {
-        const r = await U.api.abstimmen(code, antwort);
-        U.speicher.schreiben('umfrage_stimme_' + code, { runde: r.runde, antwort });
+        const r = await U.api.abstimmen(umfrage.code, antwort);
+        U.speicher.schreiben('umfrage_stimme_' + umfrage.code, { runde: r.runde, antwort });
         zeigeDanke();
       } catch (e) {
         fehlerBox.append(meldung(e.message)); senden.textContent = 'Abstimmen'; pruefe();
@@ -164,26 +168,33 @@
   function zeigeDanke() {
     leeren(true);
     const h = el('div', 'haken'); h.innerHTML = HAKEN;
-    inhalt.append(h, el('h2', '', 'Danke, deine Stimme ist da!'), el('p', '', 'Das Ergebnis siehst du gleich auf der Folie.'));
+    inhalt.append(h, el('h2', '', 'Danke, deine Stimme ist da!'), el('p', '', umfrage.reihe && umfrage.reihe.nr < umfrage.reihe.gesamt ? 'Das Ergebnis siehst du gleich auf der Folie. Die nächste Frage erscheint hier automatisch.' : 'Das Ergebnis siehst du gleich auf der Folie.'));
     if (umfrage.offen) { const b = el('button', 'knopf zweit', 'Antwort ändern'); b.onclick = () => { const st = abgestimmt(); zeigeFrage(st ? st.antwort : null); }; inhalt.append(b); }
     warteAufAenderung();
   }
   function zeigeGeschlossen() {
     leeren(true);
-    inhalt.append(el('h2', '', 'Die Umfrage ist gerade geschlossen.'), el('p', '', 'Sobald sie wieder öffnet, erscheint die Frage hier automatisch.'));
+    inhalt.append(el('h2', '', 'Die Umfrage ist gerade geschlossen.'), el('p', '', umfrage.reihe ? 'Sobald die nächste Frage startet, erscheint sie hier automatisch.' : 'Sobald sie wieder öffnet, erscheint die Frage hier automatisch.'));
     warteAufAenderung();
   }
+  function zeigeLeer() {
+    leeren(true);
+    inhalt.append(el('h2', '', umfrage.reihe.titel), el('p', '', 'Gleich geht es los. Die erste Frage erscheint hier automatisch.'));
+    warteAufAenderung();
+  }
+  /* Läuft im Hintergrund mit: neue Frage der Reihe, geschlossen, neue Runde -> Seite aktualisiert sich */
   function warteAufAenderung() {
-    const alt = { offen: umfrage.offen, runde: umfrage.runde };
+    clearTimeout(wartenTimer);
+    const alt = sig(umfrage), takt = umfrage && umfrage.reihe ? 3000 : 4000;
     const pruefen = async () => {
-      if (document.hidden) { wartenTimer = setTimeout(pruefen, 4000); return; }
+      if (document.hidden) { wartenTimer = setTimeout(pruefen, takt); return; }
       try {
         const u = await U.api.laden(code);
-        if (u && (u.offen !== alt.offen || u.runde !== alt.runde)) { laden(); return; }
+        if (u && sig(u) !== alt) { laden(); return; }
       } catch (_) {}
-      wartenTimer = setTimeout(pruefen, 4000);
+      wartenTimer = setTimeout(pruefen, takt);
     };
-    wartenTimer = setTimeout(pruefen, 4000);
+    wartenTimer = setTimeout(pruefen, takt);
   }
 
   if (U.fehlerText) { leeren(true); inhalt.append(meldung(U.fehlerText)); }

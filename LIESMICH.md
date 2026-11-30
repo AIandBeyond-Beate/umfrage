@@ -1,14 +1,19 @@
 # Live-Umfrage-Tool
 
-Umfragen per QR-Code in Online-Meetings. Teilnehmende scannen mit dem Handy, stimmen ab, das Ergebnis erscheint live auf deiner Folie. Im AI-&-Beyond-Konferenzdesign.
+Umfragen per QR-Code in Online-Meetings. Teilnehmende scannen mit dem Handy, stimmen ab, das Ergebnis erscheint live auf deiner Folie. Im AI-&-Beyond-Design.
+
+Deine Adressen:
+
+- 👉 Zentrale (Lesezeichen): https://aiandbeyond-beate.github.io/umfrage/zentrale.html
+- 👉 Handy-Seite für Teilnehmende: https://aiandbeyond-beate.github.io/umfrage/
 
 ## Was drin ist
 
-- 👉 `zentrale.html`: deine Zentrale. Umfragen anlegen, Live-Ansicht öffnen, Einbett-Code holen, schließen, zurücksetzen, löschen.
+- 👉 `zentrale.html`: deine Zentrale. Fragenreihen und Umfragen anlegen, Live-Ansicht öffnen, Einbett-Code holen, schließen, zurücksetzen, löschen.
 - 👉 `live.html`: die Präsentationsansicht mit Frage, QR-Code, Code zum Abtippen und Live-Ergebnis.
-- 👉 `index.html`: die Handy-Seite für Teilnehmende. Wer die Adresse ohne Code öffnet, kann den Code eintippen.
-- 👉 `einstellungen.js`: deine 2 Supabase-Werte. Die einzige Datei, die du anpasst.
-- 👉 `supabase-einrichten.sql`: einmal in Supabase ausführen.
+- 👉 `index.html`: die Handy-Seite. Wer die Adresse ohne Code öffnet, kann den Code eintippen.
+- 👉 `einstellungen.js`: deine 2 Supabase-Werte. Im öffentlichen Repository `umfrage` bereits eingetragen.
+- 👉 `supabase-einrichten.sql`: das Datenbank-Skript für Supabase.
 - 👉 `lib/`: Schrift Raleway, QR-Code-Generator, Logo. Alles lokal, keine Google-Server.
 
 Fragetypen:
@@ -20,112 +25,94 @@ Fragetypen:
 
 ---
 
-## Sofort ausprobieren: Demo-Modus
+## Fragenreihe oder einzelne Umfrage?
 
-Solange `einstellungen.js` leer ist, läuft alles nur in deinem Browser.
+- ✅ **Fragenreihe:** mehrere Fragen, **ein** QR-Code. Deine Teilnehmenden scannen einmal am Anfang. Du schaltest weiter, die Handys springen in ca. 3 Sekunden automatisch zur nächsten Frage. Für Workshops und Vorträge mit mehreren Fragen.
+- ✅ **Einzelne Umfrage:** eine Frage mit eigenem QR-Code. Für die schnelle Frage zwischendurch.
 
-1. `Umfrage_starten.bat` doppelklicken. Der Browser öffnet die Zentrale.
-2. Umfrage anlegen, „Live zeigen“ klicken.
-3. In einem zweiten Tab „Abstimmseite“ öffnen und abstimmen. Die Live-Ansicht zählt mit.
+## Fragenreihe anlegen
 
-Handys funktionieren im Demo-Modus nicht. Dafür brauchst du Schritt 1 bis 3.
-
----
-
-## Schritt 1: Supabase einrichten (ca. 10 Minuten, einmalig)
-
-1. Auf supabase.com ein kostenloses Konto anlegen.
-2. „New project“ klicken.
-   - Name: zum Beispiel `umfrage`
-   - Database Password: sicheres Passwort, im Passwort-Manager ablegen. Brauchst du für dieses Tool nicht wieder.
-   - Region: **Central EU (Frankfurt)**
-3. Warten, bis das Projekt fertig ist (1-2 Minuten).
-4. Links „SQL Editor“ öffnen, „New query“ klicken.
-5. Den kompletten Inhalt von `supabase-einrichten.sql` einfügen, „Run“ klicken. Ergebnis: „Success. No rows returned“.
-
-Hinweis: Die Menünamen bei Supabase ändern sich ab und zu. Stand November 2026.
-
-## Schritt 2: Die 2 Werte eintragen
-
-In Supabase:
-
-- 👉 **Projekt-Adresse**: oben auf „Connect“ klicken oder unter Project Settings → Data API. Sieht so aus: `https://abcdefghijklmnop.supabase.co`
-- 👉 **Öffentlicher Schlüssel**: Project Settings → API Keys. Nimm den **Publishable key** (beginnt mit `sb_publishable_`) oder, falls nur der angezeigt wird, den **anon public** Key (beginnt mit `eyJ`).
-
-⚠️ Niemals den **Secret key** oder **service_role** Key eintragen. Das Tool erkennt das und blockiert.
-
-Beide Werte in `einstellungen.js` zwischen die Anführungszeichen kopieren und speichern.
-
-Der öffentliche Schlüssel darf öffentlich sein. Er erlaubt nur das, was die 6 Funktionen aus Schritt 1 zulassen: anlegen, abstimmen, Ergebnis lesen. Schließen, Zurücksetzen und Löschen gehen nur mit deinem Moderations-Schlüssel.
-
-## Schritt 3: Online stellen mit GitHub Pages
-
-Die Handys deiner Teilnehmenden brauchen eine Adresse im Internet.
-
-1. Auf github.com ein neues Repository anlegen, **Public**, Name zum Beispiel `umfrage`.
-2. „Add file“ → „Upload files“: den **Inhalt** des Ordners `umfrage-tool` hineinziehen, inklusive Ordner `lib`. „Commit changes“.
-3. Settings → Pages → Source: „Deploy from a branch“, Branch `main`, Ordner `/ (root)`, Save.
-4. Nach 1-2 Minuten läuft alles unter:
-   - Zentrale: `https://DEIN-NAME.github.io/umfrage/zentrale.html`
-   - Handy-Seite: `https://DEIN-NAME.github.io/umfrage/`
-
-Alles in diesem Ordner darf öffentlich sein. Die lizenzpflichtige Arkhip-Schrift ist nicht dabei, Raleway steht unter freier Lizenz (OFL).
-
-Tipp: Die Zentrale als Lesezeichen speichern.
-
----
+1. Zentrale öffnen.
+2. Bei **„Neue Fragenreihe“** einen Titel eintragen, zum Beispiel `Workshop Mutig mit KI, 03.12.`, und **„Reihe anlegen“** klicken.
+3. Darunter bei **„Neue Frage“** ist die Reihe schon ausgewählt. Frage, Typ und Antworten eintragen, **„Frage anlegen“**.
+4. Für jede weitere Frage Schritt 3 wiederholen. Bis zu 30 Fragen pro Reihe.
+5. Reihenfolge ändern: in der Liste mit ▲ und ▼.
 
 ## Im Meeting
 
-1. Zentrale öffnen, Umfrage anlegen (geht auch Tage vorher).
-2. „Live zeigen“ klicken, Fenster im Meeting teilen.
-3. Teilnehmende scannen den QR-Code oder tippen Adresse + Code ein.
+1. Bei der Reihe auf **„Live zeigen“** klicken und das Fenster im Meeting teilen.
+2. Deine Teilnehmenden scannen den QR-Code oder tippen Adresse und Code ein.
 
 Tasten auf der Live-Seite:
 
+- `Pfeil rechts` oder `N`: nächste Frage (nur bei Fragenreihen)
+- `Pfeil links` oder `P`: vorige Frage (nur bei Fragenreihen)
 - `Leertaste` oder `E`: Ergebnis zeigen / verbergen (erst abstimmen lassen, dann auflösen)
 - `S`: Abstimmung schließen / wieder öffnen. Beim Schließen hebt sich der Gewinner hervor.
-- `R`: Neue Runde, alle Antworten auf 0
+- `R`: Antworten der aktuellen Frage auf 0 setzen
 - `Q`: QR-Code groß / klein
 - `F`: Vollbild
 
 Wenn du die Maus bewegst, erscheinen dieselben Funktionen als Knöpfe unten rechts.
 
-Bei Wortwolken: Begriff anklicken → ausblenden. Grobe Schimpfwörter filtert das Tool automatisch.
+In der Zentrale kannst du mit **„Jetzt zeigen“** auch direkt zu einer bestimmten Frage springen.
 
-Nützliche Zusätze für die Adresse der Live-Seite:
+Bei Wortwolken: Begriff auf der Live-Seite anklicken → ausblenden. Grobe Schimpfwörter filtert das Tool automatisch.
+
+Zusätze für die Adresse der Live-Seite:
 
 - `&verdeckt=1`: Ergebnis startet verborgen
 - `&start=qr`: Seite startet mit großem QR-Code
 - `&qr=0`: ohne QR-Spalte, Ergebnis über volle Breite
 
-## In deine HTML-Folie einbetten
+## In deine HTML-Folien einbetten
 
-1. In der Zentrale bei der Umfrage „Einbett-Code“ klicken.
-2. Variante wählen: mit QR-Code oder nur Ergebnis.
-3. „Code kopieren“ und in die Folie einfügen, in den `<section>`-Block der Folie.
+**Fragenreihe, Fragen über mehrere Folien verteilt:**
 
-Die Umfrage füllt die ganze Folie (1920 × 1080). Der Hintergrund bleibt durchsichtig, dein Folien-Design scheint durch. Die zweite Zeile des Codes sorgt dafür, dass Pfeiltasten und Leertaste weiter deine Folien umblättern, auch wenn du vorher in die Umfrage geklickt hast. Steuern mit `E`, `S`, `R`, `Q` geht trotzdem.
+1. In der Zentrale bei der Reihe auf **„Einbett-Code“** klicken.
+2. Bei „Welche Frage zeigt diese Folie?“ die Frage auswählen.
+3. **„Code kopieren“** und in den `<section>`-Block dieser Folie einfügen.
+4. Für die nächste Folie mit Frage: Frage wechseln, kopieren, einfügen.
 
-Wichtig: Die Folie muss online sein oder über den lokalen Server laufen (wie bei `Deck_starten.bat`). Und das Steuern (Schließen, Neue Runde) klappt nur in dem Browser, in dem du die Umfrage angelegt hast. Sonst: Moderations-Schlüssel übertragen (siehe unten).
+Sobald eine Folie erscheint, wird ihre Frage automatisch aktiv, und die Handys springen mit. Du musst also nichts extra weiterschalten. Pfeiltasten blättern wie gewohnt deine Folien um.
+
+**Einzelne Umfrage:** genauso, nur ohne Fragen-Auswahl.
+
+Gut zu wissen:
+
+- 👉 Die Umfrage füllt die ganze Folie (1920 × 1080). Der Hintergrund bleibt durchsichtig, dein Folien-Design scheint durch. Kleiner geht über `left`, `top`, `width`, `height` im Code.
+- 👉 Die `<script>`-Zeile am Ende des Codes darf mehrfach im Deck stehen, sie läuft trotzdem nur einmal.
+- 👉 Die Folie muss online sein oder über einen lokalen Server laufen.
+- 👉 Das automatische Umschalten und alle Steuer-Tasten funktionieren nur in dem Browser, in dem dein Moderations-Schlüssel liegt.
 
 ## Zweites Gerät: Moderations-Schlüssel
 
-Der Schlüssel wird beim ersten Öffnen der Zentrale erzeugt und liegt in diesem Browser.
+Der Schlüssel liegt in deinem Browser und in deinem Passwort-Manager. Wer ihn hat, kann deine Umfragen steuern und löschen.
 
-1. Zentrale → „Moderations-Schlüssel“ aufklappen → „Kopieren“.
-2. Auf dem anderen Gerät Zentrale öffnen → Schlüssel einfügen → „Übernehmen“.
+Auf einem neuen Gerät oder nach dem Löschen des Browser-Verlaufs:
 
-Behandle ihn wie ein Passwort. Wer ihn hat, kann deine Umfragen schließen und löschen.
+1. Zentrale öffnen → ganz unten **„Moderations-Schlüssel“** aufklappen.
+2. Schlüssel aus dem Passwort-Manager einfügen → **„Übernehmen“**.
 
 ---
 
 ## Checkliste vor jedem Meeting
 
 - ✅ Supabase-Dashboard öffnen. Gratis-Projekte pausieren nach 7 Tagen ohne Nutzung. Steht dort „Paused“: „Restore project“ klicken, 1-2 Minuten warten.
-- ✅ Live-Seite öffnen, mit dem eigenen Handy QR-Code scannen, Test-Stimme abgeben.
-- ✅ Zähler springt auf 1? Dann `R` drücken (Neue Runde), fertig.
+- ✅ Live-Seite öffnen, mit dem eigenen Handy den QR-Code scannen, Test-Stimme abgeben.
+- ✅ Zähler springt auf 1? Dann `R` drücken (Antworten auf 0), fertig.
+- ✅ Bei Fragenreihen: zur ersten Frage zurückspringen (`Pfeil links` oder in der Zentrale „Jetzt zeigen“ bei Frage 1).
 - ✅ Im Meeting-Tool Bildschirm teilen und prüfen, ob der QR-Code groß genug ist. Sonst `Q`.
+
+## Änderungen am Tool einspielen
+
+Wenn Claude das Tool erweitert, bekommst du die neuen Dateien aus dem privaten Repository `Claude` (Ordner `umfrage-tool`).
+
+1. Datenbank: Raw-Link von `supabase-einrichten.sql` öffnen, Strg+A, Strg+C. In Supabase: SQL Editor → altes Skript löschen → einfügen → „Run“. Deine vorhandenen Umfragen bleiben erhalten.
+2. Dateien: Im Repository `umfrage` auf „Add file“ → „Upload files“, die geänderten Dateien hineinziehen, „Commit changes“. Gleichnamige Dateien werden überschrieben.
+3. ⚠️ `einstellungen.js` **nicht** überschreiben, dort stehen deine Werte.
+4. Dateien für den Ordner `lib` lädst du im Ordner `lib` hoch: erst den Ordner anklicken, dann „Add file“ → „Upload files“. Ein neuer Ordner entsteht über „Add file“ → „Create new file“ mit dem Namen `lib/info.txt`.
+5. Nach 1-2 Minuten die Zentrale mit Strg+F5 neu laden.
 
 ## Datenschutz
 
@@ -134,10 +121,10 @@ Behandle ihn wie ein Passwort. Wer ihn hat, kann deine Umfragen schließen und l
 - ✅ Server in Frankfurt (EU). Den Auftragsverarbeitungsvertrag (DPA) von Supabase findest du im Dashboard bei den rechtlichen Dokumenten deiner Organisation. Abschließen, bevor du das Tool mit Kunden nutzt.
 - ✅ Keine Google Fonts, keine externen Skripte. Alles liegt im Ordner `lib`.
 - ✅ Teilnehmende sehen auf der Handy-Seite: „Anonym. Es werden keine persönlichen Daten gespeichert, nur deine Antwort.“
-- ✅ Bei „Neue Runde“ und „Löschen“ werden die Antworten endgültig gelöscht.
+- ✅ Beim Zurücksetzen und Löschen werden die Antworten endgültig gelöscht.
 
 ## Grenzen
 
 - 👉 Kostenloser Supabase-Plan: 500 MB Datenbank, reicht für Zehntausende Antworten.
-- 👉 Live-Ansicht aktualisiert alle 2 Sekunden.
+- 👉 Live-Ansicht aktualisiert alle 2 Sekunden, Handys bei Fragenreihen alle 3 Sekunden.
 - 👉 „Eine Stimme pro Gerät“ hängt am Browser. Wer den Browser-Speicher löscht oder ein privates Fenster nutzt, kann nochmal abstimmen. Für Meetings reicht das, für Wahlen nicht.

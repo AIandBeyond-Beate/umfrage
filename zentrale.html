@@ -39,6 +39,24 @@
   details[open] summary { margin-bottom: 14px; }
   .modzeile { display: flex; gap: 10px; flex-wrap: wrap; }
   .modzeile .feld { flex: 1; min-width: 220px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+  select.feld option { background: #0B1530; color: var(--lav-50); }
+  .reihe { padding: 20px; }
+  .reihe .kopfzeile { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; }
+  .reihe .code { grid-row: span 2; font-size: 30px; font-weight: 800; letter-spacing: .14em; color: var(--magenta-400); }
+  .reihe .titel { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+  .reihe .meta { font-size: 14px; color: var(--lav-300); }
+  .fragen { list-style: none; margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .fragen li { display: grid; grid-template-columns: 34px 1fr auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border-radius: 10px; background: rgba(5,13,28,.45); border: 1px solid rgba(255,255,255,.14); }
+  .fragen li.aktiv { border-color: var(--magenta-400); box-shadow: 0 0 14px rgba(225,75,232,.3); }
+  .fragen .nr { font-weight: 800; font-size: 18px; color: var(--lilac-300); text-align: right; }
+  .fragen .t { font-weight: 600; overflow-wrap: anywhere; }
+  .fragen .m { grid-column: 2; font-size: 13px; color: var(--lav-300); }
+  .fragen .kn { grid-row: span 2; grid-column: 3; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .fragen .kn .knopf { min-height: 32px; padding: 4px 10px; font-size: 13px; }
+  @media (max-width: 700px) { .fragen li { grid-template-columns: 28px 1fr; } .fragen .kn { grid-column: 1 / -1; grid-row: auto; justify-content: flex-start; } }
+  .reihe .knoepfe { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  #reiheform .feld { font-family: var(--font); }
+  .zwischen { font-size: 18px; font-weight: 700; margin: 8px 0 12px; color: var(--lav-150); }
   ol.schritte { padding-left: 22px; line-height: 1.7; color: var(--lav-150); }
 </style>
 </head>
@@ -50,9 +68,22 @@
   </header>
   <div id="hinweisbox"></div>
 
-  <section class="glas karte" aria-labelledby="h-neu">
-    <h2 id="h-neu">Neue Umfrage</h2>
+  <section class="glas karte" aria-labelledby="h-reihe">
+    <h2 id="h-reihe">Neue Fragenreihe</h2>
+    <p class="hinweis" style="margin:-8px 0 16px">Mehrere Fragen, ein QR-Code. Deine Teilnehmenden scannen einmal am Anfang, du schaltest die Fragen weiter, die Handys springen automatisch mit.</p>
+    <form id="reiheform" class="modzeile" novalidate>
+      <input class="feld" id="reihetitel" maxlength="120" placeholder="z. B. Workshop Mutig mit KI, 03.12." aria-label="Titel der Fragenreihe">
+      <button class="knopf" type="submit" id="reiheanlegen">Reihe anlegen</button>
+    </form>
+    <div id="reihemeldung" style="margin-top:12px"></div>
+  </section>
+
+  <section class="glas karte" aria-labelledby="h-neu" id="frageform">
+    <h2 id="h-neu">Neue Frage</h2>
     <form id="formular" novalidate>
+      <div class="zeile"><label class="etikett" for="zugehoerig">Gehört zu</label>
+        <select class="feld" id="zugehoerig"><option value="">Keine Reihe: einzelne Umfrage mit eigenem QR-Code</option></select>
+      </div>
       <div class="zeile"><label class="etikett" for="frage">Frage</label><input class="feld" id="frage" maxlength="300" placeholder="z. B. Wofür nutzt du KI am meisten?" required></div>
       <div class="zeile"><span class="etikett">Fragetyp</span>
         <div class="typen" role="radiogroup" aria-label="Fragetyp">
@@ -71,18 +102,26 @@
       </div>
       <div class="zeile versteckt" id="block-wolke"><p class="hinweis">Teilnehmende tippen bis zu 3 Begriffe. Häufige Begriffe erscheinen größer. Grobe Schimpfwörter werden automatisch gefiltert, einzelne Begriffe kannst du auf der Live-Seite per Klick ausblenden.</p></div>
       <div id="formfehler"></div>
-      <button class="knopf" type="submit" id="anlegen">Umfrage anlegen</button>
+      <button class="knopf" type="submit" id="anlegen">Frage anlegen</button>
     </form>
   </section>
 
+  <section aria-labelledby="h-reihen">
+    <h2 id="h-reihen">Deine Fragenreihen</h2>
+    <div class="liste" id="reihenliste"><p class="hinweis">Wird geladen …</p></div>
+  </section>
+
   <section aria-labelledby="h-liste">
-    <h2 id="h-liste">Deine Umfragen</h2>
+    <h2 id="h-liste">Einzelne Umfragen</h2>
     <div class="liste" id="liste"><p class="hinweis">Wird geladen …</p></div>
   </section>
 
   <section class="glas karte versteckt" id="einbettbox" aria-labelledby="h-einbett">
     <h2 id="h-einbett">Einbett-Code für deine HTML-Folie</h2>
-    <p class="hinweis" style="margin-bottom:12px">Kopieren und in deine Folie einfügen (in den &lt;section&gt;-Block der Folie). Die Umfrage füllt die ganze Folie, mit Frage, QR-Code und Live-Ergebnis. Soll sie kleiner sein: <b>left, top, width, height</b> anpassen. Die zweite Zeile sorgt dafür, dass deine Pfeiltasten weiter die Folien umblättern, auch wenn du vorher ins Ergebnis geklickt hast.</p>
+    <p class="hinweis" style="margin-bottom:12px" id="einbetthinweis"></p>
+    <div class="zeile versteckt" id="einbettfragezeile"><label class="etikett" for="einbettfrage">Welche Frage zeigt diese Folie?</label>
+      <select class="feld" id="einbettfrage" style="max-width:520px"></select>
+    </div>
     <div class="zeile"><span class="etikett">Variante</span>
       <div class="modzeile">
         <label class="hinweis"><input type="radio" name="var" value="mit" checked> mit QR-Code</label>
@@ -91,7 +130,7 @@
       </div>
     </div>
     <textarea class="feld schnipsel" id="schnipsel" readonly aria-label="Einbett-Code"></textarea>
-    <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap"><button class="knopf" type="button" id="kopieren">Code kopieren</button><button class="knopf zweit" type="button" id="einbettzu">Schließen</button></div>
+    <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap"><button class="knopf" type="button" id="fuerclaude">Für Claude kopieren</button><button class="knopf zweit" type="button" id="kopieren">Nur Code kopieren</button><button class="knopf zweit" type="button" id="einbettzu">Schließen</button></div>
   </section>
 
   <section class="glas karte">
@@ -156,55 +195,161 @@
     if (fehler) { ff.append(el('div', 'meldung fehler', fehler)); ff.style.marginBottom = '16px'; return; }
     const b = $('anlegen'); b.disabled = true; b.textContent = 'Wird angelegt …';
     try {
-      const r = await U.api.anlegen(frage, typ, optionen);
+      const r = await U.api.anlegen(frage, typ, optionen, $('zugehoerig').value);
       $('frage').value = ''; opt.textContent = ''; ['', '', ''].forEach((v) => neueOption(v)); nummern();
-      ff.append(el('div', 'meldung erfolg', 'Angelegt. Dein Code: ' + r.code)); ff.style.marginBottom = '16px';
+      ff.append(el('div', 'meldung erfolg', r.reihe ? 'Frage angelegt und an die Reihe ' + r.reihe + ' angehängt.' : 'Angelegt. Dein Code: ' + r.code)); ff.style.marginBottom = '16px';
       await liste();
     } catch (err) { ff.append(el('div', 'meldung fehler', err.message)); ff.style.marginBottom = '16px'; }
-    b.disabled = false; b.textContent = 'Umfrage anlegen';
+    b.disabled = false; b.textContent = 'Frage anlegen';
+  });
+
+  /* Fragenreihe anlegen */
+  $('reiheform').addEventListener('submit', async (e) => {
+    e.preventDefault(); const m = $('reihemeldung'); m.textContent = '';
+    const t = $('reihetitel').value.trim();
+    if (!t) { m.append(el('div', 'meldung fehler', 'Bitte einen Titel eingeben.')); return; }
+    const b = $('reiheanlegen'); b.disabled = true;
+    try {
+      const r = await U.api.reiheAnlegen(t);
+      $('reihetitel').value = '';
+      await liste(); $('zugehoerig').value = r.code;
+      m.append(el('div', 'meldung erfolg', 'Reihe angelegt, Code ' + r.code + '. Jetzt unten die erste Frage anlegen.'));
+      $('frageform').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('frage').focus(), 400);
+    } catch (err) { m.append(el('div', 'meldung fehler', err.message)); }
+    b.disabled = false;
   });
 
   /* Liste */
+  const knopf = (text, cls, fn) => { const b = el('button', 'knopf zweit klein' + (cls ? ' ' + cls : ''), text); b.type = 'button'; b.onclick = fn; return b; };
+  const link = (text, href, cls) => { const a = el('a', 'knopf klein' + (cls ? ' ' + cls : ''), text); a.href = href; a.target = '_blank'; a.rel = 'noopener'; return a; };
+  const statusText = (x) => { const st = el('span'); const p = el('span', 'punkt'); p.style.background = x.offen ? 'var(--ok)' : 'var(--warn)'; st.append(p, document.createTextNode(x.offen ? 'offen' : 'geschlossen')); return st; };
+  const antworten = (n) => n + (n === 1 ? ' Antwort' : ' Antworten');
+
+  function zeichneReihen(reihen) {
+    const l = $('reihenliste'); l.textContent = '';
+    // Auswahlfeld „Gehört zu“ aktuell halten
+    const sel = $('zugehoerig'), alt = sel.value;
+    [...sel.options].slice(1).forEach((o) => o.remove());
+    reihen.forEach((r) => { const o = el('option', '', 'Reihe ' + r.code + ': ' + r.titel); o.value = r.code; sel.append(o); });
+    sel.value = reihen.some((r) => r.code === alt) ? alt : '';
+    if (!reihen.length) { l.append(el('p', 'hinweis', 'Noch keine Fragenreihe. Lege oben eine an, wenn du mehrere Fragen mit einem QR-Code stellen willst.')); return; }
+    reihen.forEach((r) => {
+      const n = r.fragen.length, aktNr = n ? Math.min(Math.max(r.position, 1), n) : 0;
+      const k = el('div', 'reihe glas');
+      const kopf = el('div', 'kopfzeile');
+      kopf.append(el('div', 'code', r.code), el('div', 'titel', r.titel), el('div', 'meta', n + (n === 1 ? ' Frage' : ' Fragen') + (n ? ' · aktiv: Frage ' + aktNr : '')));
+      const kn = el('div', 'knoepfe');
+      kn.append(
+        link('Live zeigen', U.reiheLiveUrl(r.code)),
+        link('Abstimmseite', U.abstimmUrl(r.code), 'zweit'),
+        knopf('Einbett-Code', '', () => einbett({ code: r.code, reihe: true, fragen: r.fragen })),
+        knopf('+ Frage hinzufügen', '', () => { $('zugehoerig').value = r.code; $('frageform').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => $('frage').focus(), 400); }),
+        knopf('Umbenennen', '', () => { const t = prompt('Neuer Titel der Reihe:', r.titel); if (t && t.trim()) reiheAktion(r.code, 'umbenennen', t.trim()); }),
+        knopf('Löschen', '', () => { if (confirm('Fragenreihe ' + r.code + ' mit allen ' + n + ' Fragen und Antworten endgültig löschen?')) reiheAktion(r.code, 'loeschen'); })
+      );
+      k.append(kopf, kn);
+      if (n) {
+        const ol = el('ol', 'fragen');
+        r.fragen.forEach((f, i) => {
+          const li = el('li', i + 1 === aktNr ? 'aktiv' : '');
+          const m = el('div', 'm'); m.append(document.createTextNode((U.TYPEN[f.typ] || f.typ) + ' · ' + antworten(f.anzahl) + ' · '), statusText(f));
+          const b = el('div', 'kn');
+          const hoch = knopf('▲', '', () => reiheAktion(r.code, 'hoch', f.code)); hoch.disabled = i === 0; hoch.setAttribute('aria-label', 'Nach oben');
+          const runter = knopf('▼', '', () => reiheAktion(r.code, 'runter', f.code)); runter.disabled = i === n - 1; runter.setAttribute('aria-label', 'Nach unten');
+          b.append(
+            knopf(i + 1 === aktNr ? 'Aktiv' : 'Jetzt zeigen', '', () => reiheAktion(r.code, 'zeige', i + 1)),
+            hoch, runter,
+            knopf('Zurücksetzen', '', () => { if (confirm('Alle Antworten zu Frage ' + (i + 1) + ' löschen?')) aktion(f.code, 'neue_runde'); }),
+            knopf('Löschen', '', () => { if (confirm('Frage ' + (i + 1) + ' endgültig löschen?')) aktion(f.code, 'loeschen'); })
+          );
+          li.append(el('span', 'nr', (i + 1) + '.'), el('span', 't', f.frage), b, m);
+          ol.append(li);
+        });
+        k.append(ol);
+      } else k.append(el('p', 'hinweis', 'Noch keine Fragen. Klicke auf „+ Frage hinzufügen“.'));
+      l.append(k);
+    });
+  }
+
+  function zeichneUmfragen(u) {
+    const l = $('liste'); l.textContent = '';
+    if (!u.length) { l.append(el('p', 'hinweis', 'Keine einzelnen Umfragen.')); return; }
+    u.forEach((x) => {
+      const e = el('div', 'eintrag glas');
+      const meta = el('div', 'meta');
+      meta.append(el('span', '', U.TYPEN[x.typ] || x.typ), statusText(x), el('span', '', antworten(x.anzahl)), el('span', '', 'Runde ' + x.runde));
+      const k = el('div', 'knoepfe');
+      k.append(
+        link('Live zeigen', U.liveUrl(x.code)),
+        link('Abstimmseite', U.abstimmUrl(x.code), 'zweit'),
+        knopf('Einbett-Code', '', () => einbett({ code: x.code, reihe: false })),
+        knopf(x.offen ? 'Schließen' : 'Öffnen', '', () => aktion(x.code, x.offen ? 'schliessen' : 'oeffnen')),
+        knopf('Zurücksetzen', '', () => { if (confirm('Alle Antworten von ' + x.code + ' löschen und neu starten?')) aktion(x.code, 'neue_runde'); }),
+        knopf('Löschen', '', () => { if (confirm('Umfrage ' + x.code + ' endgültig löschen?')) aktion(x.code, 'loeschen'); })
+      );
+      e.append(el('div', 'code', x.code), el('div', 'f', x.frage), meta, k);
+      l.append(e);
+    });
+  }
+
   async function liste() {
-    const l = $('liste');
     try {
-      const u = await U.api.meine();
-      l.textContent = '';
-      if (!u || !u.length) { l.append(el('p', 'hinweis', 'Noch keine Umfragen. Lege oben deine erste an.')); return; }
-      u.forEach((x) => {
-        const e = el('div', 'eintrag glas');
-        const meta = el('div', 'meta');
-        const st = el('span'); const p = el('span', 'punkt'); p.style.background = x.offen ? 'var(--ok)' : 'var(--warn)'; st.append(p, document.createTextNode(x.offen ? 'offen' : 'geschlossen'));
-        meta.append(el('span', '', U.TYPEN[x.typ] || x.typ), st, el('span', '', x.anzahl + (x.anzahl === 1 ? ' Antwort' : ' Antworten')), el('span', '', 'Runde ' + x.runde));
-        const k = el('div', 'knoepfe');
-        const live = el('a', 'knopf klein', 'Live zeigen'); live.href = U.liveUrl(x.code); live.target = '_blank'; live.rel = 'noopener';
-        const abst = el('a', 'knopf zweit klein', 'Abstimmseite'); abst.href = U.abstimmUrl(x.code); abst.target = '_blank'; abst.rel = 'noopener';
-        const emb = el('button', 'knopf zweit klein', 'Einbett-Code'); emb.type = 'button'; emb.onclick = () => einbett(x.code);
-        const auf = el('button', 'knopf zweit klein', x.offen ? 'Schließen' : 'Öffnen'); auf.type = 'button'; auf.onclick = () => aktion(x.code, x.offen ? 'schliessen' : 'oeffnen');
-        const neu = el('button', 'knopf zweit klein', 'Zurücksetzen'); neu.type = 'button'; neu.onclick = () => { if (confirm('Alle Antworten von ' + x.code + ' löschen und neu starten?')) aktion(x.code, 'neue_runde'); };
-        const del = el('button', 'knopf zweit klein', 'Löschen'); del.type = 'button'; del.onclick = () => { if (confirm('Umfrage ' + x.code + ' endgültig löschen?')) aktion(x.code, 'loeschen'); };
-        k.append(live, abst, emb, auf, neu, del);
-        e.append(el('div', 'code', x.code), el('div', 'f', x.frage), meta, k);
-        l.append(e);
-      });
-    } catch (err) { l.textContent = ''; l.append(el('div', 'meldung fehler', err.message)); }
+      const d = await U.api.meine();
+      zeichneReihen(d.reihen || []); zeichneUmfragen(d.umfragen || []);
+    } catch (err) {
+      ['reihenliste', 'liste'].forEach((id) => { $(id).textContent = ''; }); $('liste').append(el('div', 'meldung fehler', err.message));
+    }
   }
   async function aktion(code, a) { try { await U.api.steuern(code, a); } catch (err) { alert(err.message); } liste(); }
+  async function reiheAktion(code, a, wert) { try { await U.api.reiheSteuern(code, a, wert); } catch (err) { alert(err.message); } liste(); }
 
   /* Einbett-Code */
-  let einbettCode = null;
+  // Hilfs-Skript für die Folie: Tasten zurück an die Folie, und dem Umfrage-Fenster melden, ob seine Folie gerade sichtbar ist.
+  // Darf mehrfach im Deck stehen, es läuft trotzdem nur einmal.
+  const FOLIEN_SKRIPT = '<script>if(!window.__umfrage){window.__umfrage=1;(function(){var z=new Map();function s(f){return f.checkVisibility?f.checkVisibility({opacityProperty:true,visibilityProperty:true}):getComputedStyle(f).visibility!=="hidden"&&f.offsetParent!==null}function m(f,v){try{f.contentWindow.postMessage({umfrageAktiv:v},"*")}catch(e){}}addEventListener("message",function(e){var d=e.data;if(!d)return;if(d.umfrageTaste)window.dispatchEvent(new KeyboardEvent("keydown",{key:d.umfrageTaste,code:d.code,bubbles:true}));if(d.umfrageBereit)document.querySelectorAll("iframe[data-umfrage]").forEach(function(f){if(f.contentWindow===e.source){var v=s(f);z.set(f,v);m(f,v)}})});setInterval(function(){document.querySelectorAll("iframe[data-umfrage]").forEach(function(f){var v=s(f);if(z.get(f)!==v){z.set(f,v);m(f,v)}})},400)})()}<\/script>';
+  let einbettZiel = null;
   function schnipsel() {
+    const z = einbettZiel; if (!z) return;
     const ohne = document.querySelector('input[name=var]:checked').value === 'ohne';
-    const url = U.liveUrl(einbettCode, '&einbetten=1' + (ohne ? '&qr=0' : '') + ($('verd').checked ? '&verdeckt=1' : ''));
+    const extra = '&einbetten=1' + (ohne ? '&qr=0' : '') + ($('verd').checked ? '&verdeckt=1' : '');
+    const nr = z.reihe ? $('einbettfrage').value : '';
+    const url = z.reihe ? U.reiheLiveUrl(z.code, (nr ? '&frage=' + nr : '') + extra) : U.liveUrl(z.code, extra);
     $('schnipsel').value =
-      '<iframe src="' + url + '" style="position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;background:transparent;z-index:5" allowtransparency="true" title="Live-Umfrage ' + einbettCode + '"></iframe>\n' +
-      '<script>addEventListener("message",function(e){if(e.data&&e.data.umfrageTaste){window.dispatchEvent(new KeyboardEvent("keydown",{key:e.data.umfrageTaste,code:e.data.code,bubbles:true}))}})<\/script>';
+      '<iframe data-umfrage src="' + url + '" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;z-index:5" allowtransparency="true" title="Live-Umfrage ' + z.code + (nr ? ' Frage ' + nr : '') + '"></iframe>\n' + FOLIEN_SKRIPT;
   }
-  function einbett(code) { einbettCode = code; schnipsel(); $('einbettbox').classList.remove('versteckt'); $('einbettbox').scrollIntoView({ behavior: 'smooth' }); }
+  function einbett(ziel) {
+    einbettZiel = ziel;
+    const zeile = $('einbettfragezeile'), sel = $('einbettfrage');
+    zeile.classList.toggle('versteckt', !ziel.reihe);
+    $('einbetthinweis').textContent = ziel.reihe
+      ? 'Für jede Folie mit einer Frage: Frage auswählen, Code kopieren, in den <section>-Block dieser Folie einfügen. Sobald die Folie erscheint, wird diese Frage automatisch aktiv und die Handys springen mit. Pfeiltasten blättern weiter deine Folien um. Die Umfrage füllt die ganze Folie. Baut ein anderer Claude-Chat die Folien: „Für Claude kopieren“ klicken, dort einfügen und die Folie nennen.'
+      : 'Kopieren und in den <section>-Block deiner Folie einfügen. Die Umfrage füllt die ganze Folie, mit Frage, QR-Code und Live-Ergebnis. Pfeiltasten blättern weiter deine Folien um. Baut ein anderer Claude-Chat die Folien: „Für Claude kopieren“ klicken, dort einfügen und die Folie nennen.';
+    if (ziel.reihe) {
+      sel.textContent = '';
+      ziel.fragen.forEach((f, i) => { const o = el('option', '', 'Frage ' + (i + 1) + ': ' + f.frage); o.value = String(i + 1); sel.append(o); });
+      const o = el('option', '', 'Keine feste Frage: zeigt immer die gerade aktive'); o.value = ''; sel.append(o);
+    }
+    schnipsel(); $('einbettbox').classList.remove('versteckt'); $('einbettbox').scrollIntoView({ behavior: 'smooth' });
+  }
+  $('einbettfrage').onchange = schnipsel;
   document.querySelectorAll('input[name=var]').forEach((r) => r.onchange = schnipsel); $('verd').onchange = schnipsel;
   $('einbettzu').onclick = () => $('einbettbox').classList.add('versteckt');
   async function kopiere(text, knopf) { try { await navigator.clipboard.writeText(text); const t = knopf.textContent; knopf.textContent = 'Kopiert ✓'; setTimeout(() => knopf.textContent = t, 1600); } catch (_) { alert('Kopieren nicht möglich. Bitte Text markieren und mit Strg+C kopieren.'); } }
   $('kopieren').onclick = () => kopiere($('schnipsel').value, $('kopieren'));
+  // Fertige Anweisung für einen anderen Claude-Chat, der die Präsentation baut
+  function claudeText() {
+    const z = einbettZiel, sel = $('einbettfrage');
+    const nr = z && z.reihe ? sel.value : '';
+    const welche = z && z.reihe ? (nr ? 'Frage ' + nr + ' der Fragenreihe ' + z.code + ': „' + z.fragen[nr - 1].frage + '“' : 'die jeweils aktive Frage der Fragenreihe ' + z.code) : 'die Umfrage ' + z.code;
+    return 'Bitte baue auf der Folie [FOLIE HIER EINTRAGEN] eine Live-Umfrage ein (' + welche + ').\n\n' +
+      'So geht es:\n' +
+      '1. Füge das <iframe> unten in den Container dieser Folie ein. Es soll die ganze Folie füllen. Der Container braucht dafür position: relative oder absolute. Inhalte, die vom iframe überdeckt würden, bitte von dieser Folie entfernen. Die Umfrage bringt Frage, QR-Code und Live-Ergebnis selbst mit, ihr Hintergrund ist durchsichtig, das Folien-Design scheint durch.\n' +
+      '2. Füge das <script> einmal am Ende der Datei vor </body> ein. Steht es dort schon (von einer anderen Umfrage-Folie), nicht doppelt einfügen.\n' +
+      '3. Den Code selbst nicht verändern (Adresse, Parameter, Attribut data-umfrage).\n' +
+      '4. Damit die Umfrage erkennt, wann ihre Folie zu sehen ist: Inaktive Folien müssen per visibility: hidden, opacity: 0 oder display: none ausgeblendet sein. Tasten, die in der Umfrage gedrückt werden, kommen als keydown-Ereignis auf window zurück an die Präsentation. Die Folien-Navigation muss also auf window-keydown hören.\n\n' +
+      'Code:\n' + $('schnipsel').value;
+  }
+  $('fuerclaude').onclick = () => kopiere(claudeText(), $('fuerclaude'));
 
   /* Moderations-Schlüssel */
   $('modanz').value = U.modSchluessel();

@@ -3,6 +3,7 @@
 --  So geht es: Supabase-Dashboard -> SQL Editor -> "New query"
 --  -> diesen kompletten Text einfügen -> "Run".
 --  Das Skript darf mehrfach ausgeführt werden, vorhandene Umfragen bleiben.
+--  Stand: mit Fragenreihen (ein QR-Code für mehrere Fragen).
 -- =====================================================================
 
 create table if not exists public.umfragen (
@@ -17,6 +18,19 @@ create table if not exists public.umfragen (
   erstellt     timestamptz not null default now()
 );
 
+create table if not exists public.reihen (
+  code     text primary key,
+  titel    text not null,
+  position integer not null default 1,   -- welche Frage gerade aktiv ist (1, 2, 3 ...)
+  mod_hash text not null,
+  erstellt timestamptz not null default now()
+);
+
+-- Fragenreihe: Fragen gehören optional zu einer Reihe (ein QR-Code für mehrere Fragen)
+alter table public.umfragen add column if not exists reihe text references public.reihen(code) on delete cascade;
+alter table public.umfragen add column if not exists position integer;
+create index if not exists umfragen_reihe_idx on public.umfragen(reihe, position);
+
 create table if not exists public.stimmen (
   code    text not null references public.umfragen(code) on delete cascade,
   runde   integer not null,
@@ -30,6 +44,8 @@ create table if not exists public.stimmen (
 -- Alles läuft ausschließlich über die Funktionen unten.
 alter table public.umfragen enable row level security;
 alter table public.stimmen  enable row level security;
+alter table public.reihen   enable row level security;
+revoke all on public.reihen   from anon, authenticated;
 revoke all on public.umfragen from anon, authenticated;
 revoke all on public.stimmen  from anon, authenticated;
 
@@ -53,14 +69,60 @@ begin
   return u;
 end $$;
 
+-- neuer Code, eindeutig über Umfragen und Reihen
+create or replace function public._neuer_code()
+returns text language plpgsql security definer set search_path = public as $$
+declare zeichen constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; neu text; i int; versuch int := 0;
+begin
+  loop
+    neu := '';
+    for i in 1..4 loop neu := neu || substr(zeichen, 1 + floor(random() * length(zeichen))::int, 1); end loop;
+    exit when not exists (select 1 from umfragen where code = neu) and not exists (select 1 from reihen where code = neu);
+    versuch := versuch + 1;
+    if versuch > 50 then raise exception 'Kein freier Code gefunden'; end if;
+  end loop;
+  return neu;
+end $$;
+
+-- Code auflösen: Reihe -> aktuelle Frage; Einzelumfrage -> sich selbst
+create or replace function public._aufloesen(p_code text, out u_code text, out reihe jsonb)
+language plpgsql stable security definer set search_path = public as $$
+declare r reihen; gesamt int; nr int;
+begin
+  select * into r from reihen where code = upper(trim(coalesce(p_code,'')));
+  if not found then u_code := upper(trim(coalesce(p_code,''))); reihe := null; return; end if;
+  select count(*) into gesamt from umfragen where umfragen.reihe = r.code;
+  nr := least(greatest(r.position, 1), greatest(gesamt, 1));
+  select code into u_code from umfragen where umfragen.reihe = r.code order by position, erstellt offset nr - 1 limit 1;
+  reihe := jsonb_build_object('code', r.code, 'titel', r.titel, 'nr', case when gesamt = 0 then 0 else nr end, 'gesamt', gesamt);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 0. Fragenreihe anlegen
+-- ---------------------------------------------------------------------
+create or replace function public.reihe_anlegen(p_titel text, p_mod text)
+returns json language plpgsql security definer set search_path = public as $$
+declare neu text;
+begin
+  p_titel := trim(coalesce(p_titel,''));
+  if length(p_titel) < 1 or length(p_titel) > 120 then raise exception 'Der Titel muss 1 bis 120 Zeichen haben'; end if;
+  if length(coalesce(p_mod,'')) < 16 then raise exception 'Moderations-Schlüssel fehlt'; end if;
+  if (select count(*) from reihen where erstellt > now() - interval '1 hour') > 100 then
+    raise exception 'Zu viele neue Reihen in kurzer Zeit. Bitte später erneut versuchen.';
+  end if;
+  neu := _neuer_code();
+  insert into reihen(code, titel, mod_hash) values (neu, p_titel, _umfrage_hash(p_mod));
+  return json_build_object('code', neu);
+end $$;
+
 -- ---------------------------------------------------------------------
 -- 1. Umfrage anlegen
 -- ---------------------------------------------------------------------
-create or replace function public.umfrage_anlegen(p_frage text, p_typ text, p_optionen jsonb, p_mod text)
+drop function if exists public.umfrage_anlegen(text, text, jsonb, text);
+create or replace function public.umfrage_anlegen(p_frage text, p_typ text, p_optionen jsonb, p_mod text, p_reihe text default null)
 returns json language plpgsql security definer set search_path = public as $$
 declare
-  zeichen constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  neu text; i int; versuch int := 0; n int; opt jsonb := coalesce(p_optionen, '[]'::jsonb);
+  neu text; n int; opt jsonb := coalesce(p_optionen, '[]'::jsonb); r reihen; pos int := null;
 begin
   p_frage := trim(coalesce(p_frage,''));
   if length(p_frage) < 1 or length(p_frage) > 300 then raise exception 'Die Frage muss 1 bis 300 Zeichen haben'; end if;
@@ -77,25 +139,32 @@ begin
   if (select count(*) from umfragen where erstellt > now() - interval '1 hour') > 300 then
     raise exception 'Zu viele neue Umfragen in kurzer Zeit. Bitte später erneut versuchen.';
   end if;
-  loop
-    neu := '';
-    for i in 1..4 loop neu := neu || substr(zeichen, 1 + floor(random() * length(zeichen))::int, 1); end loop;
-    exit when not exists (select 1 from umfragen where code = neu);
-    versuch := versuch + 1;
-    if versuch > 50 then raise exception 'Kein freier Code gefunden'; end if;
-  end loop;
-  insert into umfragen(code, frage, typ, optionen, mod_hash) values (neu, p_frage, p_typ, opt, _umfrage_hash(p_mod));
-  return json_build_object('code', neu);
+  if nullif(trim(coalesce(p_reihe,'')), '') is not null then
+    select * into r from reihen where code = upper(trim(p_reihe));
+    if not found then raise exception 'Fragenreihe nicht gefunden'; end if;
+    if r.mod_hash <> _umfrage_hash(p_mod) then raise exception 'Kein Zugriff: falscher Moderations-Schlüssel'; end if;
+    if (select count(*) from umfragen where reihe = r.code) >= 30 then raise exception 'Eine Reihe hat höchstens 30 Fragen'; end if;
+    select coalesce(max(position), 0) + 1 into pos from umfragen where reihe = r.code;
+  end if;
+  neu := _neuer_code();
+  insert into umfragen(code, frage, typ, optionen, mod_hash, reihe, position)
+  values (neu, p_frage, p_typ, opt, _umfrage_hash(p_mod), r.code, pos);
+  return json_build_object('code', neu, 'reihe', r.code);
 end $$;
 
 -- ---------------------------------------------------------------------
 -- 2. Umfrage laden (für die Abstimmseite, ohne Geheimnisse)
 -- ---------------------------------------------------------------------
 create or replace function public.umfrage_laden(p_code text)
-returns json language sql stable security definer set search_path = public as $$
-  select json_build_object('code', code, 'frage', frage, 'typ', typ, 'optionen', optionen, 'offen', offen, 'runde', runde)
-  from umfragen where code = upper(trim(p_code))
-$$;
+returns json language plpgsql stable security definer set search_path = public as $$
+declare kx record; u umfragen;
+begin
+  kx := _aufloesen(p_code);
+  if kx.reihe is not null and kx.u_code is null then return json_build_object('leer', true, 'reihe', kx.reihe); end if;
+  select * into u from umfragen where code = kx.u_code;
+  if not found then return null; end if;
+  return json_build_object('code', u.code, 'frage', u.frage, 'typ', u.typ, 'optionen', u.optionen, 'offen', u.offen, 'runde', u.runde, 'reihe', kx.reihe);
+end $$;
 
 -- ---------------------------------------------------------------------
 -- 3. Stimme abgeben (erneutes Abstimmen überschreibt die alte Stimme)
@@ -146,9 +215,11 @@ end $$;
 -- ---------------------------------------------------------------------
 create or replace function public.umfrage_ergebnis(p_code text)
 returns json language plpgsql stable security definer set search_path = public as $$
-declare u umfragen; anz int; werte json;
+declare u umfragen; anz int; werte json; kx record;
 begin
-  select * into u from umfragen where code = upper(trim(p_code));
+  kx := _aufloesen(p_code);
+  if kx.reihe is not null and kx.u_code is null then return json_build_object('leer', true, 'reihe', kx.reihe); end if;
+  select * into u from umfragen where code = kx.u_code;
   if not found then raise exception 'Umfrage nicht gefunden'; end if;
   select count(*) into anz from stimmen where code = u.code and runde = u.runde;
   if u.typ = 'wolke' then
@@ -172,7 +243,7 @@ begin
     ) t;
   end if;
   return json_build_object('code', u.code, 'frage', u.frage, 'typ', u.typ, 'optionen', u.optionen,
-                           'offen', u.offen, 'runde', u.runde, 'anzahl', anz, 'werte', werte);
+                           'offen', u.offen, 'runde', u.runde, 'anzahl', anz, 'werte', werte, 'reihe', kx.reihe);
 end $$;
 
 -- ---------------------------------------------------------------------
@@ -207,31 +278,97 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
--- 6. Meine Umfragen (Liste für die Zentrale, nur mit Moderations-Schlüssel)
+-- 6. Fragenreihe steuern (nur mit Moderations-Schlüssel)
+--    Aktionen: zeige (Nummer), weiter, zurueck, hoch (Code), runter (Code), umbenennen (Titel), loeschen
 -- ---------------------------------------------------------------------
+create or replace function public.reihe_steuern(p_code text, p_mod text, p_aktion text, p_wert text default null)
+returns json language plpgsql security definer set search_path = public as $$
+declare r reihen; gesamt int; f umfragen; nachbar umfragen;
+begin
+  select * into r from reihen where code = upper(trim(coalesce(p_code,'')));
+  if not found then raise exception 'Fragenreihe nicht gefunden'; end if;
+  if length(coalesce(p_mod,'')) < 16 or r.mod_hash <> _umfrage_hash(p_mod) then
+    raise exception 'Kein Zugriff: falscher Moderations-Schlüssel';
+  end if;
+  select count(*) into gesamt from umfragen where reihe = r.code;
+  if p_aktion = 'zeige' then
+    if coalesce(p_wert,'') !~ '^[0-9]{1,3}$' then raise exception 'Ungültige Fragennummer'; end if;
+    update reihen set position = least(greatest(p_wert::int, 1), greatest(gesamt, 1)) where code = r.code;
+  elsif p_aktion = 'weiter' then
+    update reihen set position = least(greatest(position, 1) + 1, greatest(gesamt, 1)) where code = r.code;
+  elsif p_aktion = 'zurueck' then
+    update reihen set position = greatest(least(position, greatest(gesamt, 1)) - 1, 1) where code = r.code;
+  elsif p_aktion in ('hoch', 'runter') then
+    select * into f from umfragen where code = upper(trim(coalesce(p_wert,''))) and reihe = r.code;
+    if not found then raise exception 'Frage nicht in dieser Reihe'; end if;
+    if p_aktion = 'hoch' then
+      select * into nachbar from umfragen where reihe = r.code and (position, erstellt) < (f.position, f.erstellt) order by position desc, erstellt desc limit 1;
+    else
+      select * into nachbar from umfragen where reihe = r.code and (position, erstellt) > (f.position, f.erstellt) order by position, erstellt limit 1;
+    end if;
+    if found then
+      update umfragen set position = nachbar.position where code = f.code;
+      update umfragen set position = f.position where code = nachbar.code;
+      if nachbar.position = f.position then  -- gleiche Nummer: eindeutig machen
+        update umfragen set position = case when p_aktion = 'hoch' then f.position - 1 else f.position + 1 end where code = f.code;
+      end if;
+    end if;
+  elsif p_aktion = 'umbenennen' then
+    if length(trim(coalesce(p_wert,''))) < 1 or length(trim(p_wert)) > 120 then raise exception 'Der Titel muss 1 bis 120 Zeichen haben'; end if;
+    update reihen set titel = trim(p_wert) where code = r.code;
+  elsif p_aktion = 'loeschen' then
+    delete from reihen where code = r.code;
+    return json_build_object('ok', true, 'geloescht', true);
+  else
+    raise exception 'Unbekannte Aktion';
+  end if;
+  select * into r from reihen where code = r.code;
+  return json_build_object('ok', true, 'nr', least(r.position, greatest(gesamt, 1)), 'gesamt', gesamt);
+end $$;
+
+-- ---------------------------------------------------------------------
+-- 7. Meine Umfragen und Reihen (Liste für die Zentrale, nur mit Moderations-Schlüssel)
+-- ---------------------------------------------------------------------
+drop function if exists public.meine_umfragen(text);
 create or replace function public.meine_umfragen(p_mod text)
 returns json language sql stable security definer set search_path = public as $$
-  select coalesce(json_agg(json_build_object(
-           'code', u.code, 'frage', u.frage, 'typ', u.typ, 'optionen', u.optionen, 'offen', u.offen, 'runde', u.runde,
-           'erstellt', u.erstellt,
-           'anzahl', (select count(*) from stimmen s where s.code = u.code and s.runde = u.runde))
-         order by u.erstellt desc), '[]'::json)
-  from umfragen u
-  where length(coalesce(p_mod,'')) >= 16 and u.mod_hash = _umfrage_hash(p_mod)
+  with f as (
+    select u.*, (select count(*) from stimmen s where s.code = u.code and s.runde = u.runde) as anzahl
+    from umfragen u
+    where length(coalesce(p_mod,'')) >= 16 and u.mod_hash = _umfrage_hash(p_mod)
+  )
+  select json_build_object(
+    'umfragen', coalesce((select json_agg(json_build_object(
+        'code', code, 'frage', frage, 'typ', typ, 'optionen', optionen, 'offen', offen, 'runde', runde,
+        'erstellt', erstellt, 'anzahl', anzahl) order by erstellt desc) from f where reihe is null), '[]'::json),
+    'reihen', coalesce((select json_agg(json_build_object(
+        'code', r.code, 'titel', r.titel, 'position', r.position, 'erstellt', r.erstellt,
+        'fragen', coalesce((select json_agg(json_build_object(
+            'code', code, 'frage', frage, 'typ', typ, 'optionen', optionen, 'offen', offen, 'runde', runde, 'anzahl', anzahl)
+            order by position, erstellt) from f where f.reihe = r.code), '[]'::json))
+        order by r.erstellt desc)
+      from reihen r where length(coalesce(p_mod,'')) >= 16 and r.mod_hash = _umfrage_hash(p_mod)), '[]'::json)
+  )
 $$;
 
 -- ---------------------------------------------------------------------
--- Rechte: nur die 6 Funktionen sind von außen aufrufbar
+-- Rechte: nur die öffentlichen Funktionen sind von außen aufrufbar
 -- ---------------------------------------------------------------------
 revoke all on function public._umfrage_hash(text) from public, anon, authenticated;
 revoke all on function public._umfrage_pruefen(text, text) from public, anon, authenticated;
-revoke all on function public.umfrage_anlegen(text, text, jsonb, text) from public;
+revoke all on function public._neuer_code() from public, anon, authenticated;
+revoke all on function public._aufloesen(text) from public, anon, authenticated;
+revoke all on function public.reihe_anlegen(text, text) from public;
+revoke all on function public.reihe_steuern(text, text, text, text) from public;
+revoke all on function public.umfrage_anlegen(text, text, jsonb, text, text) from public;
 revoke all on function public.umfrage_laden(text) from public;
 revoke all on function public.stimme_abgeben(text, text, jsonb) from public;
 revoke all on function public.umfrage_ergebnis(text) from public;
 revoke all on function public.umfrage_steuern(text, text, text, text) from public;
 revoke all on function public.meine_umfragen(text) from public;
-grant execute on function public.umfrage_anlegen(text, text, jsonb, text) to anon, authenticated;
+grant execute on function public.reihe_anlegen(text, text) to anon, authenticated;
+grant execute on function public.reihe_steuern(text, text, text, text) to anon, authenticated;
+grant execute on function public.umfrage_anlegen(text, text, jsonb, text, text) to anon, authenticated;
 grant execute on function public.umfrage_laden(text) to anon, authenticated;
 grant execute on function public.stimme_abgeben(text, text, jsonb) to anon, authenticated;
 grant execute on function public.umfrage_ergebnis(text) to anon, authenticated;

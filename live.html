@@ -120,6 +120,8 @@
   </div>
 </div>
 <div id="steuer" role="toolbar" aria-label="Steuerung">
+  <button class="knopf zweit nurreihe" data-a="p">◀ Vorige <kbd>P</kbd></button>
+  <button class="knopf zweit nurreihe" data-a="n">Nächste ▶ <kbd>N</kbd></button>
   <button class="knopf zweit" data-a="e">Ergebnis zeigen/verbergen <kbd>E</kbd></button>
   <button class="knopf zweit" data-a="s" id="kS">Schließen <kbd>S</kbd></button>
   <button class="knopf zweit" data-a="r">Neue Runde <kbd>R</kbd></button>
@@ -135,11 +137,16 @@
 (function () {
   'use strict';
   const U = window.Umfrage, el = U.el, $ = (id) => document.getElementById(id);
-  const code = (U.param('c') || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const norm = (x) => (x || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const reiheCode = norm(U.param('r'));                 // Fragenreihe: ein QR-Code für mehrere Fragen
+  const code = reiheCode || norm(U.param('c'));         // Code, den Teilnehmende scannen
+  const frageNr = /^[0-9]{1,3}$/.test(U.param('frage') || '') ? U.param('frage') : null;
+  let aktiv = true;                                     // eingebettet: ist die Folie gerade sichtbar?
   const einbetten = U.param('einbetten') === '1';
   const ohneQr = U.param('qr') === '0';
   const reduziert = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let verdeckt = U.param('verdeckt') === '1';
+  const verdecktStart = U.param('verdeckt') === '1';
+  let verdeckt = verdecktStart;
   let daten = null, letzteSig = '', letzteAnzahl = -1, fehlerZaehler = 0;
 
   if (einbetten) { document.documentElement.classList.add('einbetten'); document.body.classList.add('einbetten'); $('logo').classList.add('versteckt'); }
@@ -173,10 +180,10 @@
     while ($('frage').scrollHeight > 230 && fs > 34) { fs -= 4; $('frage').style.fontSize = fs + 'px'; }
     const top = Math.min(420, Math.max(320, 150 + $('frage').scrollHeight + 70));
     bereich.style.top = top + 'px'; bereich.style.height = (960 - top) + 'px'; bereich.textContent = '';
-    const url = U.abstimmUrl(d.code), svg = U.qrSvg(url);
+    const url = U.abstimmUrl(code), svg = U.qrSvg(url);
     $('qr').innerHTML = svg; $('qr2').innerHTML = svg;
     $('adresse').textContent = U.kurzAdresse(); $('adresse2').textContent = U.kurzAdresse();
-    $('codeanz').textContent = d.code; $('codeanz2').textContent = d.code;
+    $('codeanz').textContent = code; $('codeanz2').textContent = code;
     document.title = 'Live: ' + d.frage;
   }
 
@@ -185,6 +192,7 @@
     s.append(el('span', 'badge ' + (d.offen ? 'offen' : 'zu'), d.offen ? 'Abstimmung läuft' : 'Abstimmung geschlossen'));
     if (d.typ === 'mehrfach') s.append(el('span', '', 'Mehrfachnennung möglich'));
     if (U.demo) s.append(el('span', 'badge demo', 'Demo-Modus'));
+    if (d.reihe) s.prepend(el('span', 'badge demo', d.reihe.gesamt ? 'Frage ' + d.reihe.nr + ' von ' + d.reihe.gesamt : 'Noch keine Fragen'));
     $('kS').firstChild.textContent = d.offen ? 'Schließen ' : 'Öffnen ';
   }
 
@@ -300,37 +308,59 @@
     if (d.typ === 'skala') skala(d); else if (d.typ === 'wolke') wolke(d); else kacheln(d);
   }
 
-  /* Live-Abfrage alle 2 Sekunden */
+  /* Neue Daten übernehmen */
+  function uebernehmen(d) {
+    const sig = JSON.stringify(d);
+    if (sig === letzteSig) return;
+    if (d.leer) {
+      letzteSig = sig; daten = null;
+      $('frage').textContent = d.reihe.titel; kopf({ frage: d.reihe.titel });
+      status({ offen: false, typ: '', reihe: d.reihe });
+      leer('Noch keine Fragen', 'Lege in der Zentrale Fragen für diese Reihe an.');
+      return;
+    }
+    const neuKopf = !daten || daten.frage !== d.frage || daten.code !== d.code;
+    const neueRunde = daten && daten.code === d.code && daten.runde !== d.runde;
+    letzteSig = sig; daten = d;
+    if (neuKopf) { kopf(d); letzteAnzahl = -1; verdeckt = verdecktStart; }
+    if (neueRunde) { bereich.textContent = ''; letzteAnzahl = -1; }
+    status(d); zeichnen();
+  }
+
+  /* Live-Abfrage alle 2 Sekunden (eingebettet und unsichtbar: alle 15 Sekunden) */
+  let abfrageT;
+  const planen = (ms) => { clearTimeout(abfrageT); abfrageT = setTimeout(abfrage, ms); };
   async function abfrage() {
     try {
-      const d = await U.api.ergebnis(code);
+      uebernehmen(await U.api.ergebnis(code));
       fehlerZaehler = 0;
-      const sig = JSON.stringify(d);
-      if (sig !== letzteSig) {
-        const neuKopf = !daten || daten.frage !== d.frage || daten.code !== d.code;
-        const neueRunde = daten && daten.runde !== d.runde;
-        letzteSig = sig; daten = d;
-        if (neuKopf) kopf(d);
-        if (neueRunde) { bereich.textContent = ''; letzteAnzahl = -1; }
-        status(d); zeichnen();
-      }
     } catch (e) {
       console.error(e);
       fehlerZaehler++;
       if (!daten || /nicht gefunden/i.test(e.message)) leer('', '', e.message);
       else if (fehlerZaehler === 3) toast('Verbindung wackelt: ' + e.message, 'fehler');
     }
-    setTimeout(abfrage, document.hidden ? 6000 : 2000);
+    planen(!aktiv ? 15000 : document.hidden ? 6000 : 2000);
   }
 
   /* Steuerung */
+  const keinZugriff = (e) => toast(/Zugriff/.test(e.message) ? 'Steuern geht nur auf dem Gerät, auf dem du die Umfrage angelegt hast (oder mit deinem Moderations-Schlüssel).' : e.message, 'fehler');
   async function steuern(aktion, wert) {
-    try { await U.api.steuern(code, aktion, wert); letzteSig = ''; const d = await U.api.ergebnis(code); const neueRunde = daten && d.runde !== daten.runde; daten = d; letzteSig = JSON.stringify(d); if (neueRunde) { bereich.textContent = ''; letzteAnzahl = -1; } status(d); zeichnen(); }
-    catch (e) { toast(/Zugriff/.test(e.message) ? 'Steuern geht nur auf dem Gerät, auf dem du die Umfrage angelegt hast (oder mit deinem Moderations-Schlüssel).' : e.message, 'fehler'); }
+    if (!daten) return;
+    try { await U.api.steuern(daten.code, aktion, wert); uebernehmen(await U.api.ergebnis(code)); }
+    catch (e) { keinZugriff(e); }
   }
+  async function reihe(aktion, wert) {
+    if (!reiheCode) return;
+    try { await U.api.reiheSteuern(reiheCode, aktion, wert); uebernehmen(await U.api.ergebnis(code)); }
+    catch (e) { keinZugriff(e); }
+  }
+  /* Frage N aktivieren (Parameter &frage=N): eigenständig sofort, eingebettet sobald die Folie sichtbar ist */
+  const frageAktivieren = () => { if (reiheCode && frageNr) reihe('zeige', frageNr); };
   const qrUmschalten = () => $('qrgross').classList.toggle('versteckt');
   function aktion(a) {
-    if (!daten && a !== 'f') return;
+    if (a === 'n' || a === 'p') { reihe(a === 'n' ? 'weiter' : 'zurueck'); return; }
+    if (!daten && a !== 'f' && a !== 'q') return;
     if (a === 'e') { verdeckt = !verdeckt; bereich.textContent = ''; zeichnen(); toast(verdeckt ? 'Ergebnis verborgen' : 'Ergebnis sichtbar'); }
     else if (a === 's') steuern(daten.offen ? 'schliessen' : 'oeffnen');
     else if (a === 'r') { if (confirm('Neue Runde starten? Alle bisherigen Antworten dieser Umfrage werden gelöscht.')) steuern('neue_runde'); }
@@ -342,7 +372,8 @@
   addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (['e', 's', 'r', 'q', 'f'].includes(k)) { e.preventDefault(); aktion(k); return; }
+    if (['e', 's', 'r', 'q', 'f'].includes(k) || (reiheCode && (k === 'n' || k === 'p'))) { e.preventDefault(); aktion(k); return; }
+    if (reiheCode && !einbetten && ['arrowright', 'pagedown', 'arrowleft', 'pageup'].includes(k)) { e.preventDefault(); aktion(k === 'arrowright' || k === 'pagedown' ? 'n' : 'p'); return; }
     if (!einbetten && k === ' ') { e.preventDefault(); aktion('e'); return; }
     if (k === 'escape' && !$('qrgross').classList.contains('versteckt')) { qrUmschalten(); return; }
     // eingebettet: andere Tasten (Pfeile, Leertaste, Bild-Tasten) an die Folie weiterreichen
@@ -351,10 +382,22 @@
   let mausT;
   addEventListener('mousemove', () => { $('steuer').classList.add('zeigen'); clearTimeout(mausT); mausT = setTimeout(() => $('steuer').classList.remove('zeigen'), 2500); });
 
+  if (!reiheCode) document.querySelectorAll('.nurreihe').forEach((b) => b.remove());
+
+  /* Eingebettet: Die Folie meldet, ob sie gerade sichtbar ist (Einbett-Code aus der Zentrale) */
+  if (einbetten && window.parent !== window) {
+    addEventListener('message', (e) => {
+      if (e.source !== window.parent || !e.data || typeof e.data.umfrageAktiv !== 'boolean') return;
+      const vorher = aktiv; aktiv = e.data.umfrageAktiv;
+      if (aktiv && !vorher) { frageAktivieren(); planen(0); }
+    });
+    window.parent.postMessage({ umfrageBereit: true }, '*');
+  }
+
   if (U.param('start') === 'qr') $('qrgross').classList.remove('versteckt');
   if (U.fehlerText) leer('', '', U.fehlerText);
   else if (!code) leer('', '', 'Kein Umfrage-Code in der Adresse. Öffne die Live-Ansicht über die Zentrale.');
-  else abfrage();
+  else { if (!einbetten) frageAktivieren(); abfrage(); }
 })();
 </script>
 </body>
